@@ -6,6 +6,22 @@ namespace QaaS.Docs.Generator.Tests.Generation;
 public sealed class GeneratedDocumentWriterTests
 {
     [Test]
+    public void Write_NewHookPageSeedsVerificationSourceAndPreservesItOnRegeneration()
+    {
+        var root = CreateTempDocsRoot();
+        const string path = "probes/availableProbes/Example/overview.md";
+        const string source = "QaaS.Common.Probes/Example.cs";
+        var page = new GeneratedDocument(path, "# Example\n\nChecks an endpoint.", source);
+        var writer = GeneratedDocumentWriter.Create(root);
+        writer.Write([page]);
+        var fullPath = Path.Combine(root, "docs", path);
+        var first = File.ReadAllText(fullPath);
+        Assert.That(CountOccurrences(first, $"<!-- Verified-against: {source} -->"), Is.EqualTo(1));
+        writer.Write([page with { FallbackVerificationSource = "different-source.cs" }]);
+        Assert.That(File.ReadAllText(fullPath), Is.EqualTo(first));
+    }
+
+    [Test]
     public void Write_WhenExistingGeneratedPageHasFrontmatter_PreservesIt()
     {
         var docsRoot = CreateTempDocsRoot();

@@ -1,6 +1,10 @@
 namespace QaaS.Docs.Generator;
 
-internal sealed record GeneratedDocument(string RelativePath, string Content);
+internal sealed record GeneratedDocument(
+    string RelativePath,
+    string Content,
+    string? FallbackVerificationSource = null
+);
 
 internal static class GeneratedDocumentLineEndings
 {
@@ -60,7 +64,8 @@ internal sealed class GeneratedDocumentWriter
             );
             normalizedContent = MarkdownVerificationMarkers.ApplyExisting(
                 fullPath,
-                normalizedContent
+                normalizedContent,
+                document.FallbackVerificationSource
             );
             normalizedContent = MarkdownReferenceSkeleton.Apply(normalizedContent);
             normalizedContent = MarkdownHeadingAnchors.Apply(fullPath, normalizedContent);
@@ -311,7 +316,11 @@ internal static class MarkdownVerificationMarkers
 {
     private const string MarkerPrefix = "<!-- Verified-against:";
 
-    public static string ApplyExisting(string fullPath, string generatedContent)
+    public static string ApplyExisting(
+        string fullPath,
+        string generatedContent,
+        string? fallbackSource = null
+    )
     {
         var normalizedContent = GeneratedDocumentLineEndings.Normalize(generatedContent);
         var generatedMarkers = ExtractMarkers(normalizedContent)
@@ -329,6 +338,10 @@ internal static class MarkdownVerificationMarkers
             markers.AddRange(ExtractMarkers(existingContent));
         }
 
+        if (markers.Count == 0 && fallbackSource != null)
+        {
+            markers.Add($"<!-- Verified-against: {fallbackSource} -->");
+        }
         markers = markers.Distinct(StringComparer.Ordinal).ToList();
 
         var body = Remove(normalizedContent);

@@ -72,7 +72,15 @@ internal sealed class HookReferenceRenderer
                 var hookDirectory = Path.Combine(hooksRoot, docsSlug);
                 var overviewPath = Path.Combine(hookDirectory, "overview.md");
                 var existingOverviewBody = await LoadExistingOverviewBodyAsync(overviewPath);
-                var documentation = await LoadHookDocumentationAsync(sourceRoot, docsSlug);
+                var sourceFile = FindHookSourceFile(sourceRoot, docsSlug);
+                var documentation =
+                    sourceFile == null
+                        ? new HookDocumentation(null, null)
+                        : ParseHookDocumentation(
+                            await File.ReadAllTextAsync(sourceFile),
+                            sourceFile,
+                            docsSlug
+                        );
                 var summary = documentation.Summary;
                 if (string.IsNullOrWhiteSpace(summary))
                 {
@@ -101,7 +109,10 @@ internal sealed class HookReferenceRenderer
                         GeneratedDocumentHasher.WithHeader(
                             RenderOverviewPage(docsSlug, summary, customOverviewContent),
                             [kind, docsSlug, "overview", placement.Group, placement.Subgroup]
-                        )
+                        ),
+                        sourceFile == null
+                            ? null
+                            : Path.GetRelativePath(workspaceRoot, sourceFile).Replace('\\', '/')
                     )
                 );
 
@@ -118,13 +129,16 @@ internal sealed class HookReferenceRenderer
                 }
 
                 var hookSchema = await LoadHookSchemaAsync(mirrorRoot, hookCatalogEntry);
+                var schemaSource =
+                    $"QaaS.PackageMirror/schemas/{hookCatalogEntry.FamilyId}/latest/schema.json";
                 documents.Add(
                     new GeneratedDocument(
                         $"{spec.DocsRoot}/{docsSlug}/configuration/tableView.md",
                         GeneratedDocumentHasher.WithHeader(
                             RenderTableView(docsSlug, hookSchema),
                             [hookCatalogEntry.FamilyId, docsSlug, "table-view"]
-                        )
+                        ),
+                        schemaSource
                     )
                 );
                 documents.Add(
@@ -133,7 +147,8 @@ internal sealed class HookReferenceRenderer
                         GeneratedDocumentHasher.WithHeader(
                             RenderYamlView(docsSlug, hookSchema),
                             [hookCatalogEntry.FamilyId, docsSlug, "yaml-view"]
-                        )
+                        ),
+                        schemaSource
                     )
                 );
             }
@@ -252,21 +267,6 @@ internal sealed class HookReferenceRenderer
         }
 
         return entries;
-    }
-
-    private static async Task<HookDocumentation> LoadHookDocumentationAsync(
-        string sourceRoot,
-        string docsSlug
-    )
-    {
-        var sourceFile = FindHookSourceFile(sourceRoot, docsSlug);
-        if (sourceFile is null)
-        {
-            return new HookDocumentation(null, null);
-        }
-
-        var text = await File.ReadAllTextAsync(sourceFile);
-        return ParseHookDocumentation(text, sourceFile, docsSlug);
     }
 
     private static IReadOnlyList<string> EnumerateDocsSlugs(
