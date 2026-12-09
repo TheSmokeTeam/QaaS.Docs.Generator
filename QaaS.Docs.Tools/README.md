@@ -26,7 +26,7 @@ Use `help --command <name>` to print the full option list for a specific command
 - `refresh-cli-snapshots`: rebuilds the committed Runner and Mocker CLI snapshot files that the renderer consumes.
 - `sync-schema-assets`: copies the stable family schema download assets from `QaaS.PackageMirror` into `docs/assets`.
 - `update-hook-overviews`: applies the curated prose catalog to generated hook overview pages.
-- `validate-hook-examples`: builds local validation hosts and runs `template` over every curated hook example.
+- `validate-hook-examples`: builds a temporary console host against the selected Runner and hook projects, then runs `template` over every curated Runner and Mocker example. Use `--skip-build` with prebuilt Release outputs. The first run for a set of project paths restores the Runner host. Later `--skip-build` runs reuse its restore and pick up updated project binaries. Run without the flag after changing package dependencies.
 
 ## Documentation contract
 

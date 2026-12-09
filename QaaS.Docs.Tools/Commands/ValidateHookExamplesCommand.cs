@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using QaaS.Docs.Tools.Infrastructure;
 using QaaS.Docs.Tools.Models;
 
@@ -41,11 +42,7 @@ internal sealed class ValidateHookExamplesCommand : ICommandHandler
             "QaaS.Common.Processors",
             "QaaS.Common.Processors.csproj"
         );
-        var runnerHostProject = Path.Combine(
-            context.RunnerRoot,
-            "QaaS.Runner.E2ETests",
-            "QaaS.Runner.E2ETests.csproj"
-        );
+        var runnerProject = Path.Combine(context.RunnerRoot, "QaaS.Runner", "QaaS.Runner.csproj");
         var mockerHostProject = Path.Combine(
             context.MockerRoot,
             "QaaS.Mocker.Example",
@@ -80,19 +77,65 @@ internal sealed class ValidateHookExamplesCommand : ICommandHandler
             "_tmp",
             "qaas-docs-hook-validation"
         );
-        var runnerRuntimeDirectory = Path.Combine(validationRoot, "runner");
+        var runnerHostProject = Path.Combine(
+            validationRoot,
+            "runner-host",
+            "RunnerHookHost.csproj"
+        );
+        var runnerHostDirectory = Path.GetDirectoryName(runnerHostProject)!;
+        Directory.CreateDirectory(runnerHostDirectory);
+        var references = new[]
+        {
+            runnerProject,
+            assertionsProject,
+            generatorsProject,
+            probesProject,
+            probesTestsProject,
+        };
+        var project = new XElement(
+            "Project",
+            new XAttribute("Sdk", "Microsoft.NET.Sdk"),
+            new XElement(
+                "PropertyGroup",
+                new XElement("OutputType", "Exe"),
+                new XElement("TargetFramework", "net10.0")
+            ),
+            new XElement(
+                "ItemGroup",
+                references.Select(path => new XElement(
+                    "ProjectReference",
+                    new XAttribute("Include", path)
+                ))
+            )
+        );
+        var sameProject =
+            File.Exists(runnerHostProject)
+            && XNode.DeepEquals(XElement.Load(runnerHostProject), project);
+        if (!sameProject)
+            project.Save(runnerHostProject);
+        var programPath = Path.Combine(runnerHostDirectory, "Program.cs");
+        const string entryPoint =
+            "using var runner = QaaS.Runner.Bootstrap.New(args); return runner.RunAndGetExitCode();";
+        if (!File.Exists(programPath) || await Utf8File.ReadAllTextAsync(programPath) != entryPoint)
+            await Utf8File.WriteAllTextAsync(programPath, entryPoint);
+        var build = new List<string>
+        {
+            "build",
+            runnerHostProject,
+            "-c",
+            "Release",
+            "--no-dependencies",
+        };
+        if (
+            skipBuild
+            && sameProject
+            && File.Exists(Path.Combine(runnerHostDirectory, "obj", "project.assets.json"))
+        )
+            build.Add("--no-restore");
+        await ProcessRunner.RunAsync("dotnet", build, runnerHostDirectory);
+        var runnerRuntimeDirectory = GetProjectOutputDirectory(runnerHostProject);
         var mockerRuntimeDirectory = Path.Combine(validationRoot, "mocker");
 
-        await InitializeHostRuntimeAsync(
-            GetProjectOutputDirectory(runnerHostProject),
-            runnerRuntimeDirectory,
-            [
-                GetProjectBuildOutputDirectory(assertionsProject),
-                GetProjectBuildOutputDirectory(generatorsProject),
-                GetProjectBuildOutputDirectory(probesProject),
-                GetProjectOutputDirectory(probesTestsProject),
-            ]
-        );
         await InitializeHostRuntimeAsync(
             GetProjectOutputDirectory(mockerHostProject),
             mockerRuntimeDirectory,
@@ -102,10 +145,7 @@ internal sealed class ValidateHookExamplesCommand : ICommandHandler
             ]
         );
 
-        var runnerInvocation = GetExecutableInvocation(
-            runnerRuntimeDirectory,
-            "QaaS.Runner.E2ETests"
-        );
+        var runnerInvocation = GetExecutableInvocation(runnerRuntimeDirectory, "RunnerHookHost");
         var mockerInvocation = GetExecutableInvocation(
             mockerRuntimeDirectory,
             "QaaS.Mocker.Example"
