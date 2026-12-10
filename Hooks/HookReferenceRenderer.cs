@@ -330,7 +330,7 @@ internal sealed class HookReferenceRenderer
         return new HookDocumentation(summary, bestCandidate.Documentation.Placement);
     }
 
-    private static string? FindHookSourceFile(string sourceRoot, string docsSlug)
+    internal static string? FindHookSourceFile(string sourceRoot, string docsSlug)
     {
         return Directory
             .EnumerateFiles(sourceRoot, $"{docsSlug}.cs", SearchOption.AllDirectories)

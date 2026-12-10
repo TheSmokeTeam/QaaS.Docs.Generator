@@ -10,6 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../QaaS.Docs.Generator.csproj" />
     <InternalsVisibleTo Include="QaaS.Docs.Generator.Tests" />
   </ItemGroup>
 

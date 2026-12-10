@@ -1,3 +1,4 @@
+using QaaS.Docs.Generator.Hooks;
 using QaaS.Docs.Tools.Infrastructure;
 using QaaS.Docs.Tools.Models;
 
@@ -36,7 +37,9 @@ internal sealed class UpdateHookOverviewsCommand : ICommandHandler
                 continue;
             }
 
-            var summary = await GetOverviewSummaryAsync(context.DocsRoot, relativePath, fullPath);
+            var summary = entry.UseSourceSummary
+                ? await ReadSourceSummaryAsync(context, entry)
+                : await GetOverviewSummaryAsync(context.DocsRoot, relativePath, fullPath);
             var content = RenderOverview(entry, summary);
             await SetOrCheckMarkdownAsync(fullPath, relativePath, content, check);
         }
@@ -52,6 +55,22 @@ internal sealed class UpdateHookOverviewsCommand : ICommandHandler
         }
 
         return Path.Combine(baseDirectory, entry.Name, "overview.md");
+    }
+
+    private static async Task<string> ReadSourceSummaryAsync(DocsToolContext context, HookOverviewEntry entry)
+    {
+        var root = entry.Kind.ToLowerInvariant() switch
+        {
+            "probes" => context.ProbesRoot,
+            "generators" => context.GeneratorsRoot,
+            "assertions" => context.AssertionsRoot,
+            "processors" => context.ProcessorsRoot,
+            _ => throw new InvalidOperationException($"Unsupported hook kind '{entry.Kind}'."),
+        };
+        var path = HookReferenceRenderer.FindHookSourceFile(root, entry.Name)
+            ?? throw new FileNotFoundException($"Could not find source for '{entry.Name}' in {root}.");
+        var docs = HookReferenceRenderer.ParseHookDocumentation(await File.ReadAllTextAsync(path), path, entry.Name);
+        return docs.Summary ?? throw new InvalidOperationException($"Missing XML summary for '{entry.Name}' in {path}.");
     }
 
     private static async Task<string> GetOverviewSummaryAsync(

@@ -20,6 +20,9 @@ internal sealed class HookOverviewEntry
     /// </summary>
     public string Runtime { get; set; } = string.Empty;
 
+    /// <summary>Read the overview summary from the hook source checked out for the mirrored package version.</summary>
+    public bool UseSourceSummary { get; set; }
+
     /// <summary>
     /// Gets or sets the curated prose for the "What It Does" section.
     /// </summary>

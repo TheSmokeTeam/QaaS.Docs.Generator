@@ -291,6 +291,34 @@ public class HookOverviewResourceTests
         });
     }
 
+    [Test]
+    public async Task SourceOwnedOverviewRefreshesAndDetectsDriftWhenTheHookChanges()
+    {
+        var root = Directory.CreateTempSubdirectory("qaas-hook-summary-").FullName;
+        try
+        {
+            var docs = Path.Combine(root, "site");
+            var resources = Directory.CreateDirectory(Path.Combine(root, "catalog")).FullName;
+            var source = Path.Combine(root, "Example.cs");
+            var dir = Directory.CreateDirectory(Path.Combine(docs, "docs", "probes", "availableProbes", "Example"));
+            var page = Path.Combine(dir.FullName, "overview.md");
+            await File.WriteAllTextAsync(page, "# Example\n\nOld summary");
+            WriteSingleHookCatalog(resources, "probes", "Example", useSourceSummary: true);
+            var context = CreateToolContext(docs, root, resources);
+            var command = new UpdateHookOverviewsCommand();
+            var check = CommandArguments.Parse(["--check"]);
+            foreach (var summary in new[] { "Original behavior.", "Updated behavior." })
+            {
+                await File.WriteAllTextAsync(source, $"/// <summary>{summary}</summary>\npublic class Example {{ }}");
+                Assert.ThrowsAsync<InvalidOperationException>(() => command.ExecuteAsync(context, check));
+                await command.ExecuteAsync(context, CommandArguments.Parse([]));
+                Assert.That(await File.ReadAllTextAsync(page), Does.Contain($"> TL;DR — {summary}"));
+                await command.ExecuteAsync(context, check);
+            }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     private static string FindRepositoryRoot()
     {
         var current = new DirectoryInfo(AppContext.BaseDirectory);
@@ -328,7 +356,7 @@ public class HookOverviewResourceTests
             resourcesRoot
         );
 
-    private static void WriteSingleHookCatalog(string resourcesRoot, string kind, string name)
+    private static void WriteSingleHookCatalog(string resourcesRoot, string kind, string name, bool useSourceSummary = false)
     {
         File.WriteAllText(
             Path.Combine(resourcesRoot, "hook-overviews.json"),
@@ -336,6 +364,7 @@ public class HookOverviewResourceTests
             [
               {
                 "Kind": "{{kind}}",
+                "UseSourceSummary": {{(useSourceSummary ? "true" : "false")}},
                 "Name": "{{name}}",
                 "Runtime": "runner",
                 "WhatItDoes": "Reads generated hook data.",
